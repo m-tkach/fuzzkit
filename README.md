@@ -15,9 +15,12 @@ from fuzzkit import levenshtein
 
 levenshtein("kitten", "sitting")  # 3
 levenshtein(["the", "cat"], ["the", "dog"])  # 1, works on token lists
-levenshtein("kitten", "sitting", weights=(1, 1, 2))  # 5, (insert, delete, substitute)
+levenshtein("kitten", "sitting", substitute_cost=2)  # 5
+levenshtein("cat", "cats", insert_cost=5)  # 5, cost of turning source into target
 levenshtein("kitten", "sitting", max_distance=2)  # 3, i.e. max_distance + 1
 ```
+
+Costs default to 1 and must be non-negative.
 
 `max_distance` stops the computation once the result is certain to exceed it.
 Use it to filter candidates in fuzzy search.
