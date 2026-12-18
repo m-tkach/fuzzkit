@@ -37,26 +37,32 @@ def reference(a, b, ins=1, dele=1, sub=1):
         ((1, 2, 3), (3, 2, 1), 2),
     ],
 )
-def test_unit_weights(a, b, expected):
+def test_unit_costs(a, b, expected):
     assert levenshtein(a, b) == expected
     assert levenshtein(b, a) == expected
 
 
 @pytest.mark.parametrize(
-    ("a", "b", "weights", "expected"),
+    ("source", "target", "costs", "expected"),
     [
-        ("a", "ab", (2, 1, 1), 2),  # one insert
-        ("ab", "a", (2, 1, 1), 1),  # one delete
-        ("abc", "abcdef", (2, 1, 1), 6),  # longer target: inserts
-        ("abcdef", "abc", (2, 1, 1), 3),  # longer source: deletes
-        ("a", "b", (1, 1, 3), 2),  # delete + insert beats substitute
-        ("a", "b", (1, 1, 0), 0),  # free substitution
-        ("kitten", "sitting", (1, 1, 2), 5),
-        ("ab", "cd", (0.5, 0.5, 1.5), 2.0),
+        ("a", "ab", {"insert_cost": 2}, 2),
+        ("ab", "a", {"insert_cost": 2}, 1),  # needs a delete, not an insert
+        ("abc", "abcdef", {"insert_cost": 2}, 6),
+        ("abcdef", "abc", {"insert_cost": 2}, 3),
+        ("abcdef", "abc", {"delete_cost": 2}, 6),
+        ("a", "b", {"substitute_cost": 3}, 2),  # delete + insert beats substitute
+        ("a", "b", {"substitute_cost": 0}, 0),
+        ("kitten", "sitting", {"substitute_cost": 2}, 5),
+        ("ab", "cd", {"insert_cost": 0.5, "delete_cost": 0.5, "substitute_cost": 1.5}, 2.0),
     ],
 )
-def test_weights(a, b, weights, expected):
-    assert levenshtein(a, b, weights=weights) == expected
+def test_costs(source, target, costs, expected):
+    assert levenshtein(source, target, **costs) == expected
+
+
+def test_keyword_inputs():
+    assert levenshtein(source="cat", target="cats", insert_cost=5) == 5
+    assert levenshtein(source="cats", target="cat", insert_cost=5) == 1
 
 
 @pytest.mark.parametrize(
@@ -74,11 +80,16 @@ def test_max_distance(a, b, max_distance, expected):
 
 
 @pytest.mark.parametrize(
-    "kwargs",
-    [{"weights": (-1, 1, 1)}, {"weights": (1, 1, -0.5)}, {"max_distance": -1}],
+    ("kwargs", "name"),
+    [
+        ({"insert_cost": -1}, "insert_cost"),
+        ({"delete_cost": -1}, "delete_cost"),
+        ({"substitute_cost": -0.5}, "substitute_cost"),
+        ({"max_distance": -1}, "max_distance"),
+    ],
 )
-def test_invalid_args(kwargs):
-    with pytest.raises(ValueError):
+def test_invalid_args(kwargs, name):
+    with pytest.raises(ValueError, match=name):
         levenshtein("a", "b", **kwargs)
 
 
@@ -87,9 +98,12 @@ def test_matches_reference_on_random_inputs():
     for _ in range(2000):
         a = "".join(rng.choices("abc", k=rng.randint(0, 9)))
         b = "".join(rng.choices("abc", k=rng.randint(0, 9)))
-        w = tuple(rng.randint(0, 3) for _ in range(3))
+        ins, dele, sub = (rng.randint(0, 3) for _ in range(3))
         md = rng.choice([None, *range(6)])
-        want = reference(a, b, *w)
+        want = reference(a, b, ins, dele, sub)
         if md is not None and want > md:
             want = md + 1
-        assert levenshtein(a, b, weights=w, max_distance=md) == want, (a, b, w, md)
+        got = levenshtein(
+            a, b, insert_cost=ins, delete_cost=dele, substitute_cost=sub, max_distance=md
+        )
+        assert got == want, (a, b, ins, dele, sub, md)
